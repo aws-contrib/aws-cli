@@ -1,11 +1,30 @@
 package awssm_test
 
 import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
 	"github.com/aws-contrib/aws-cli/awssm"
 )
+
+func testOpts(srv *httptest.Server) []func(*config.LoadOptions) error {
+	return []func(*config.LoadOptions) error{
+		config.WithRegion("us-east-1"),
+		config.WithBaseEndpoint(srv.URL),
+		config.WithCredentialsProvider(aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
+			return aws.Credentials{AccessKeyID: "k", SecretAccessKey: "s"}, nil
+		})),
+	}
+}
 
 var _ = Describe("ValueSource", func() {
 	var source *awssm.ValueSource
@@ -34,8 +53,75 @@ var _ = Describe("ValueSource", func() {
 		It("should create a ValueSourceChain with multiple secrets", func() {
 			chain := awssm.Secrets("secret1", "secret2")
 			Expect(chain).NotTo(BeNil())
-			// Chain doesn't expose its length easily without reflection,
-			// but we can at least verify it's not nil.
+		})
+	})
+
+	Context("Lookup", func() {
+		It("returns SecretString on success", func() {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"SecretString": "top-secret",
+				})
+			}))
+			defer srv.Close()
+
+			src := awssm.Secret("test-secret", testOpts(srv)...)
+			val, ok := src.Lookup()
+			Expect(ok).To(BeTrue())
+			Expect(val).To(Equal("top-secret"))
+		})
+
+		It("returns SecretBinary when SecretString is absent", func() {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"SecretBinary": base64.StdEncoding.EncodeToString([]byte("bin-secret")),
+				})
+			}))
+			defer srv.Close()
+
+			src := awssm.Secret("test-secret", testOpts(srv)...)
+			val, ok := src.Lookup()
+			Expect(ok).To(BeTrue())
+			Expect(val).To(Equal("bin-secret"))
+		})
+
+		It("returns false on empty secret, API error, config error, or nil receiver", func() {
+			emptySrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+				_ = json.NewEncoder(w).Encode(map[string]any{})
+			}))
+			defer emptySrv.Close()
+
+			val, ok := awssm.Secret("empty", testOpts(emptySrv)...).Lookup()
+			Expect(ok).To(BeFalse())
+			Expect(val).To(BeEmpty())
+
+			errSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+				w.WriteHeader(http.StatusBadRequest)
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"__type":  "ResourceNotFoundException",
+					"message": "not found",
+				})
+			}))
+			defer errSrv.Close()
+
+			val, ok = awssm.Secret("missing", testOpts(errSrv)...).Lookup()
+			Expect(ok).To(BeFalse())
+			Expect(val).To(BeEmpty())
+
+			val, ok = awssm.Secret("s", func(*config.LoadOptions) error {
+				return errors.New("load failed")
+			}).Lookup()
+			Expect(ok).To(BeFalse())
+			Expect(val).To(BeEmpty())
+
+			var nilSrc *awssm.ValueSource
+			val, ok = nilSrc.Lookup()
+			Expect(ok).To(BeFalse())
+			Expect(val).To(BeEmpty())
 		})
 	})
 })

@@ -10,7 +10,7 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-var _ cli.ValueSource = &ValueSource{}
+var _ cli.ValueSource = (*ValueSource)(nil)
 
 // ValueSource retrieves values from AWS Systems Manager (SSM) Parameter Store.
 // It implements the cli.ValueSource interface.
@@ -41,6 +41,9 @@ func Parameters(names ...string) cli.ValueSourceChain {
 // Lookup retrieves the parameter value from the SSM Parameter Store.
 // It returns the parameter value and a boolean indicating whether the retrieval was successful.
 func (f *ValueSource) Lookup() (string, bool) {
+	if f == nil {
+		return "", false
+	}
 	ctx := context.Background()
 
 	cfg, err := config.LoadDefaultConfig(ctx, f.Options...)
@@ -52,8 +55,11 @@ func (f *ValueSource) Lookup() (string, bool) {
 		Name:           aws.String(f.Name),
 		WithDecryption: aws.Bool(true),
 	})
+	if err != nil || output == nil || output.Parameter == nil {
+		return "", false
+	}
 
-	return aws.ToString(output.Parameter.Value), err == nil
+	return aws.ToString(output.Parameter.Value), true
 }
 
 // String returns a string representation of the ValueSource.

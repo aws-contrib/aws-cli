@@ -13,7 +13,7 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-var _ cli.ValueSource = &ValueSource{}
+var _ cli.ValueSource = (*ValueSource)(nil)
 
 // ValueSource retrieves values from an AWS S3 object.
 // It implements the cli.ValueSource interface.
@@ -54,6 +54,9 @@ func Objects(uris ...string) cli.ValueSourceChain {
 // Lookup retrieves the object content from S3.
 // It returns the object content as a string and a boolean indicating whether the retrieval was successful.
 func (f *ValueSource) Lookup() (string, bool) {
+	if f == nil {
+		return "", false
+	}
 	ctx := context.Background()
 
 	cfg, err := config.LoadDefaultConfig(ctx, f.Options...)

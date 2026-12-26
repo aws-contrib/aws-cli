@@ -10,7 +10,7 @@ import (
 	"github.com/urfave/cli/v3"
 )
 
-var _ cli.ValueSource = &ValueSource{}
+var _ cli.ValueSource = (*ValueSource)(nil)
 
 // ValueSource retrieves values from AWS Secrets Manager.
 // It implements the cli.ValueSource interface.
@@ -41,6 +41,9 @@ func Secrets(secretIds ...string) cli.ValueSourceChain {
 // Lookup retrieves the secret value from AWS Secrets Manager.
 // It returns the secret value and a boolean indicating whether the retrieval was successful.
 func (f *ValueSource) Lookup() (string, bool) {
+	if f == nil {
+		return "", false
+	}
 	ctx := context.Background()
 
 	cfg, err := config.LoadDefaultConfig(ctx, f.Options...)

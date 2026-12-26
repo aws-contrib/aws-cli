@@ -7,7 +7,7 @@
 
 ## Prerequisites
 
-- [Go](https://go.dev/) 1.21+ (`go`)
+- [Go](https://go.dev/) 1.26+ (`go`)
 - [urfave/cli](https://github.com/urfave/cli) v3
 
 ## Installation
