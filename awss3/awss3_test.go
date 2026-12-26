@@ -1,11 +1,45 @@
 package awss3_test
 
 import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws-contrib/aws-cli/awss3"
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 )
+
+type rewriteTransport struct {
+	target *url.URL
+	base   http.RoundTripper
+}
+
+func (t rewriteTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	clone := req.Clone(req.Context())
+	clone.URL.Scheme = t.target.Scheme
+	clone.URL.Host = t.target.Host
+	clone.Host = t.target.Host
+	return t.base.RoundTrip(clone)
+}
+
+func testOpts(srv *httptest.Server) []func(*config.LoadOptions) error {
+	target, _ := url.Parse(srv.URL)
+	return []func(*config.LoadOptions) error{
+		config.WithRegion("us-east-1"),
+		config.WithCredentialsProvider(aws.CredentialsProviderFunc(func(context.Context) (aws.Credentials, error) {
+			return aws.Credentials{AccessKeyID: "k", SecretAccessKey: "s"}, nil
+		})),
+		config.WithHTTPClient(&http.Client{
+			Transport: rewriteTransport{target: target, base: srv.Client().Transport},
+		}),
+	}
+}
 
 var _ = Describe("ValueSource", func() {
 	var source *awss3.ValueSource
@@ -40,6 +74,49 @@ var _ = Describe("ValueSource", func() {
 		It("should skip invalid URIs", func() {
 			chain := awss3.Objects("invalid-uri")
 			Expect(chain).NotTo(BeNil())
+		})
+	})
+
+	Context("Lookup", func() {
+		It("returns object content on success", func() {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(http.StatusOK)
+				_, _ = w.Write([]byte("hello-s3"))
+			}))
+			defer srv.Close()
+
+			src := awss3.Object("test-bucket", "test-key", testOpts(srv)...)
+			val, ok := src.Lookup()
+			Expect(ok).To(BeTrue())
+			Expect(val).To(Equal("hello-s3"))
+		})
+
+		It("returns false when S3 returns an error", func() {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/xml")
+				w.WriteHeader(http.StatusNotFound)
+				_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>missing</Message></Error>`))
+			}))
+			defer srv.Close()
+
+			src := awss3.Object("test-bucket", "missing", testOpts(srv)...)
+			val, ok := src.Lookup()
+			Expect(ok).To(BeFalse())
+			Expect(val).To(BeEmpty())
+		})
+
+		It("returns false when config loading fails or receiver is nil", func() {
+			src := awss3.Object("b", "k", func(*config.LoadOptions) error {
+				return errors.New("load failed")
+			})
+			val, ok := src.Lookup()
+			Expect(ok).To(BeFalse())
+			Expect(val).To(BeEmpty())
+
+			var nilSrc *awss3.ValueSource
+			val, ok = nilSrc.Lookup()
+			Expect(ok).To(BeFalse())
+			Expect(val).To(BeEmpty())
 		})
 	})
 })
