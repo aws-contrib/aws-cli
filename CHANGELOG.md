@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/aws-contrib/aws-cli/compare/v0.1.0...v0.1.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* align CI/hygiene and resolve P0 bugs ([#75](https://github.com/aws-contrib/aws-cli/issues/75)) ([5561fcc](https://github.com/aws-contrib/aws-cli/commit/5561fcc6ec0570a9da7f3dd81b5419ad167c1232))
+
 ## [0.1.0](https://github.com/aws-contrib/aws-cli/compare/v0.0.1...v0.1.0) (2026-11-07)
 
 
