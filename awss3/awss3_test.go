@@ -9,6 +9,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws-contrib/aws-cli/awss3"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -117,6 +118,53 @@ var _ = Describe("ValueSource", func() {
 			val, ok = nilSrc.Lookup()
 			Expect(ok).To(BeFalse())
 			Expect(val).To(BeEmpty())
+		})
+	})
+
+	Context("Fetch", func() {
+		serve := func(status int, body string) []func(*config.LoadOptions) error {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/xml")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
+			}))
+			DeferCleanup(srv.Close)
+			return testOpts(srv)
+		}
+
+		It("returns the value", func(ctx SpecContext) {
+			opts := serve(http.StatusOK, `hello-s3`)
+			val, err := awss3.Object("test-bucket", "test-key", opts...).Fetch(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(val).To(Equal("hello-s3"))
+		})
+
+		It("returns the error of the API, with the name", func(ctx SpecContext) {
+			opts := serve(http.StatusBadRequest, `<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>missing</Message></Error>`)
+			val, err := awss3.Object("test-bucket", "test-key", opts...).Fetch(ctx)
+			var cause *types.NoSuchKey
+			Expect(errors.As(err, &cause)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("s3://test-bucket/test-key")))
+			Expect(val).To(BeEmpty())
+		})
+
+		It("returns the error of the configuration, or of a nil receiver", func(ctx SpecContext) {
+			failed := errors.New("load failed")
+			_, err := awss3.Object("test-bucket", "test-key", func(*config.LoadOptions) error { return failed }).Fetch(ctx)
+			Expect(err).To(MatchError(failed))
+
+			var source *awss3.ValueSource
+			_, err = source.Fetch(ctx)
+			Expect(err).To(HaveOccurred())
+		})
+
+		It("stops when the context is done", func(ctx SpecContext) {
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+
+			opts := serve(http.StatusOK, `hello-s3`)
+			_, err := awss3.Object("test-bucket", "test-key", opts...).Fetch(canceled)
+			Expect(err).To(MatchError(context.Canceled))
 		})
 	})
 })

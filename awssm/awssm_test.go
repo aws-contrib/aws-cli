@@ -10,6 +10,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/secretsmanager/types"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -122,6 +123,59 @@ var _ = Describe("ValueSource", func() {
 			val, ok = nilSrc.Lookup()
 			Expect(ok).To(BeFalse())
 			Expect(val).To(BeEmpty())
+		})
+	})
+
+	Context("Fetch", func() {
+		serve := func(status int, body string) []func(*config.LoadOptions) error {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
+			}))
+			DeferCleanup(srv.Close)
+			return testOpts(srv)
+		}
+
+		It("returns the value", func(ctx SpecContext) {
+			opts := serve(http.StatusOK, `{"SecretString":"top-secret"}`)
+			val, err := awssm.Secret("test-secret", opts...).Fetch(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(val).To(Equal("top-secret"))
+		})
+
+		It("returns the error of the API, with the name", func(ctx SpecContext) {
+			opts := serve(http.StatusBadRequest, `{"__type":"ResourceNotFoundException","message":"not found"}`)
+			val, err := awssm.Secret("test-secret", opts...).Fetch(ctx)
+			var cause *types.ResourceNotFoundException
+			Expect(errors.As(err, &cause)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("test-secret")))
+			Expect(val).To(BeEmpty())
+		})
+
+		It("returns an error when there is no value", func(ctx SpecContext) {
+			opts := serve(http.StatusOK, `{}`)
+			_, err := awssm.Secret("test-secret", opts...).Fetch(ctx)
+			Expect(err).To(MatchError(ContainSubstring("no value")))
+		})
+
+		It("returns the error of the configuration, or of a nil receiver", func(ctx SpecContext) {
+			failed := errors.New("load failed")
+			_, err := awssm.Secret("test-secret", func(*config.LoadOptions) error { return failed }).Fetch(ctx)
+			Expect(err).To(MatchError(failed))
+
+			var source *awssm.ValueSource
+			_, err = source.Fetch(ctx)
+			Expect(err).To(HaveOccurred())
+		})
+
+		It("stops when the context is done", func(ctx SpecContext) {
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+
+			opts := serve(http.StatusOK, `{"SecretString":"top-secret"}`)
+			_, err := awssm.Secret("test-secret", opts...).Fetch(canceled)
+			Expect(err).To(MatchError(context.Canceled))
 		})
 	})
 })

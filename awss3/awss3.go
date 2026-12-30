@@ -2,6 +2,7 @@ package awss3
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -54,14 +55,20 @@ func Objects(uris ...string) cli.ValueSourceChain {
 // Lookup retrieves the object content from S3.
 // It returns the object content as a string and a boolean indicating whether the retrieval was successful.
 func (f *ValueSource) Lookup() (string, bool) {
+	value, err := f.Fetch(context.Background())
+	return value, err == nil
+}
+
+// Fetch retrieves the object content from S3, as Lookup does, within the
+// context, and returns the error when retrieval fails.
+func (f *ValueSource) Fetch(ctx context.Context) (string, error) {
 	if f == nil {
-		return "", false
+		return "", errors.New("awss3: nil value source")
 	}
-	ctx := context.Background()
 
 	cfg, err := config.LoadDefaultConfig(ctx, f.Options...)
 	if err != nil {
-		return "", false
+		return "", fmt.Errorf("awss3: load config: %w", err)
 	}
 
 	output, err := awss3.NewFromConfig(cfg).GetObject(ctx, &awss3.GetObjectInput{
@@ -69,16 +76,16 @@ func (f *ValueSource) Lookup() (string, bool) {
 		Key:    aws.String(f.Key),
 	})
 	if err != nil {
-		return "", false
+		return "", fmt.Errorf("awss3: get %q: %w", f, err)
 	}
 	defer output.Body.Close()
 
 	data, err := io.ReadAll(output.Body)
 	if err != nil {
-		return "", false
+		return "", fmt.Errorf("awss3: read %q: %w", f, err)
 	}
 
-	return string(data), true
+	return string(data), nil
 }
 
 // String returns a string representation of the ValueSource.

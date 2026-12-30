@@ -2,6 +2,7 @@ package awssmp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -41,25 +42,34 @@ func Parameters(names ...string) cli.ValueSourceChain {
 // Lookup retrieves the parameter value from the SSM Parameter Store.
 // It returns the parameter value and a boolean indicating whether the retrieval was successful.
 func (f *ValueSource) Lookup() (string, bool) {
+	value, err := f.Fetch(context.Background())
+	return value, err == nil
+}
+
+// Fetch retrieves the parameter value from the SSM Parameter Store, as Lookup
+// does, within the context, and returns the error when retrieval fails.
+func (f *ValueSource) Fetch(ctx context.Context) (string, error) {
 	if f == nil {
-		return "", false
+		return "", errors.New("awssmp: nil value source")
 	}
-	ctx := context.Background()
 
 	cfg, err := config.LoadDefaultConfig(ctx, f.Options...)
 	if err != nil {
-		return "", false
+		return "", fmt.Errorf("awssmp: load config: %w", err)
 	}
 
 	output, err := awsssm.NewFromConfig(cfg).GetParameter(ctx, &awsssm.GetParameterInput{
 		Name:           aws.String(f.Name),
 		WithDecryption: aws.Bool(true),
 	})
-	if err != nil || output == nil || output.Parameter == nil {
-		return "", false
+	if err != nil {
+		return "", fmt.Errorf("awssmp: get %q: %w", f.Name, err)
+	}
+	if output == nil || output.Parameter == nil {
+		return "", fmt.Errorf("awssmp: get %q: no parameter", f.Name)
 	}
 
-	return aws.ToString(output.Parameter.Value), true
+	return aws.ToString(output.Parameter.Value), nil
 }
 
 // String returns a string representation of the ValueSource.

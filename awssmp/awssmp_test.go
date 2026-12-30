@@ -9,6 +9,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/ssm/types"
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 
@@ -109,6 +110,59 @@ var _ = Describe("ValueSource", func() {
 			val, ok = nilSrc.Lookup()
 			Expect(ok).To(BeFalse())
 			Expect(val).To(BeEmpty())
+		})
+	})
+
+	Context("Fetch", func() {
+		serve := func(status int, body string) []func(*config.LoadOptions) error {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", "application/x-amz-json-1.1")
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(body))
+			}))
+			DeferCleanup(srv.Close)
+			return testOpts(srv)
+		}
+
+		It("returns the value", func(ctx SpecContext) {
+			opts := serve(http.StatusOK, `{"Parameter":{"Name":"/test/name","Value":"s3cr3t"}}`)
+			val, err := awssmp.Parameter("/test/name", opts...).Fetch(ctx)
+			Expect(err).NotTo(HaveOccurred())
+			Expect(val).To(Equal("s3cr3t"))
+		})
+
+		It("returns the error of the API, with the name", func(ctx SpecContext) {
+			opts := serve(http.StatusBadRequest, `{"__type":"ParameterNotFound","message":"not found"}`)
+			val, err := awssmp.Parameter("/test/name", opts...).Fetch(ctx)
+			var cause *types.ParameterNotFound
+			Expect(errors.As(err, &cause)).To(BeTrue())
+			Expect(err).To(MatchError(ContainSubstring("/test/name")))
+			Expect(val).To(BeEmpty())
+		})
+
+		It("returns an error when there is no value", func(ctx SpecContext) {
+			opts := serve(http.StatusOK, `{}`)
+			_, err := awssmp.Parameter("/test/name", opts...).Fetch(ctx)
+			Expect(err).To(MatchError(ContainSubstring("no parameter")))
+		})
+
+		It("returns the error of the configuration, or of a nil receiver", func(ctx SpecContext) {
+			failed := errors.New("load failed")
+			_, err := awssmp.Parameter("/test/name", func(*config.LoadOptions) error { return failed }).Fetch(ctx)
+			Expect(err).To(MatchError(failed))
+
+			var source *awssmp.ValueSource
+			_, err = source.Fetch(ctx)
+			Expect(err).To(HaveOccurred())
+		})
+
+		It("stops when the context is done", func(ctx SpecContext) {
+			canceled, cancel := context.WithCancel(ctx)
+			cancel()
+
+			opts := serve(http.StatusOK, `{"Parameter":{"Name":"/test/name","Value":"s3cr3t"}}`)
+			_, err := awssmp.Parameter("/test/name", opts...).Fetch(canceled)
+			Expect(err).To(MatchError(context.Canceled))
 		})
 	})
 })
