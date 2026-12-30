@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/aws-contrib/aws-cli/compare/v0.2.1...v0.3.0) (2026-12-30)
+
+
+### Features
+
+* log why Lookup has not read a value ([#83](https://github.com/aws-contrib/aws-cli/issues/83)) ([dfb8717](https://github.com/aws-contrib/aws-cli/commit/dfb8717df95a416a82a2f445cad4a4755e7d4b10))
+
 ## [0.2.1](https://github.com/aws-contrib/aws-cli/compare/v0.2.0...v0.2.1) (2026-12-30)
 
 
