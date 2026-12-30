@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -41,8 +42,13 @@ func Parameters(names ...string) cli.ValueSourceChain {
 
 // Lookup retrieves the parameter value from the SSM Parameter Store.
 // It returns the parameter value and a boolean indicating whether the retrieval was successful.
+// An error is logged as a warning, unless the name is empty.
 func (f *ValueSource) Lookup() (string, bool) {
 	value, err := f.Fetch(context.Background())
+	if err != nil && f != nil && f.Name != "" {
+		slog.Warn("awssmp: the parameter has not been read", slog.Any("error", err))
+	}
+
 	return value, err == nil
 }
 

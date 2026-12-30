@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/url"
 	"strings"
 
@@ -54,8 +55,13 @@ func Objects(uris ...string) cli.ValueSourceChain {
 
 // Lookup retrieves the object content from S3.
 // It returns the object content as a string and a boolean indicating whether the retrieval was successful.
+// An error is logged as a warning, unless the name is empty.
 func (f *ValueSource) Lookup() (string, bool) {
 	value, err := f.Fetch(context.Background())
+	if err != nil && f != nil && f.Bucket != "" && f.Key != "" {
+		slog.Warn("awss3: the object has not been read", slog.Any("error", err))
+	}
+
 	return value, err == nil
 }
 

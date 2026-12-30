@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -41,8 +42,13 @@ func Secrets(secretIds ...string) cli.ValueSourceChain {
 
 // Lookup retrieves the secret value from AWS Secrets Manager.
 // It returns the secret value and a boolean indicating whether the retrieval was successful.
+// An error is logged as a warning, unless the name is empty.
 func (f *ValueSource) Lookup() (string, bool) {
 	value, err := f.Fetch(context.Background())
+	if err != nil && f != nil && f.SecretId != "" {
+		slog.Warn("awssm: the secret has not been read", slog.Any("error", err))
+	}
+
 	return value, err == nil
 }
 
