@@ -52,6 +52,9 @@ func (f *ValueSource) Fetch(ctx context.Context) (string, error) {
 	if f == nil {
 		return "", errors.New("awssm: nil value source")
 	}
+	if f.SecretId == "" {
+		return "", errors.New("awssm: empty secret name")
+	}
 
 	cfg, err := config.LoadDefaultConfig(ctx, f.Options...)
 	if err != nil {

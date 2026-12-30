@@ -65,6 +65,9 @@ func (f *ValueSource) Fetch(ctx context.Context) (string, error) {
 	if f == nil {
 		return "", errors.New("awss3: nil value source")
 	}
+	if f.Bucket == "" || f.Key == "" {
+		return "", errors.New("awss3: empty bucket or key")
+	}
 
 	cfg, err := config.LoadDefaultConfig(ctx, f.Options...)
 	if err != nil {

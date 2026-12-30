@@ -156,6 +156,26 @@ var _ = Describe("ValueSource", func() {
 			Expect(err).To(HaveOccurred())
 		})
 
+		It("has no value for an empty name, and does not ask AWS", func(ctx SpecContext) {
+			asked := false
+			spy := func(*config.LoadOptions) error {
+				asked = true
+				return nil
+			}
+
+			for _, source := range []*awssmp.ValueSource{
+				awssmp.Parameter("", spy),
+			} {
+				_, err := source.Fetch(ctx)
+				Expect(err).To(MatchError("awssmp: empty parameter name"))
+
+				val, ok := source.Lookup()
+				Expect(ok).To(BeFalse())
+				Expect(val).To(BeEmpty())
+			}
+			Expect(asked).To(BeFalse())
+		})
+
 		It("stops when the context is done", func(ctx SpecContext) {
 			canceled, cancel := context.WithCancel(ctx)
 			cancel()
