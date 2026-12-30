@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/aws-contrib/aws-cli/compare/v0.1.1...v0.2.0) (2026-12-30)
+
+
+### Features
+
+* add Fetch, which takes a context and returns the error ([#79](https://github.com/aws-contrib/aws-cli/issues/79)) ([56441ce](https://github.com/aws-contrib/aws-cli/commit/56441cece5d63439654f933818dc1e5a02c7a9d2))
+
 ## [0.1.1](https://github.com/aws-contrib/aws-cli/compare/v0.1.0...v0.1.1) (2026-12-26)
 
 
