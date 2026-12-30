@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/aws-contrib/aws-cli/compare/v0.2.0...v0.2.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* return no value for an empty name without asking AWS ([#81](https://github.com/aws-contrib/aws-cli/issues/81)) ([986d491](https://github.com/aws-contrib/aws-cli/commit/986d4917426e061d77a6bb16319a0541e61f179f))
+
 ## [0.2.0](https://github.com/aws-contrib/aws-cli/compare/v0.1.1...v0.2.0) (2026-12-30)
 
 
