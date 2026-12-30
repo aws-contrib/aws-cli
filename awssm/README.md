@@ -30,6 +30,17 @@ If you have multiple secrets you want to check as fallbacks, use the `awssm.Secr
 }
 ```
 
+### Fetching with an Error
+
+`Lookup` only says whether the secret was read. To set a timeout, or to know why a read failed, call `Fetch`, for example to read the secret again while the application runs:
+
+```go
+ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+defer cancel()
+
+value, err := awssm.Secret("my-app-api-key").Fetch(ctx)
+```
+
 ### Custom AWS Configuration
 
 You can pass standard AWS SDK functional options to the constructors to configure the underlying AWS client (e.g., setting a specific region or custom endpoint).

@@ -2,6 +2,7 @@ package awssm
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -41,30 +42,36 @@ func Secrets(secretIds ...string) cli.ValueSourceChain {
 // Lookup retrieves the secret value from AWS Secrets Manager.
 // It returns the secret value and a boolean indicating whether the retrieval was successful.
 func (f *ValueSource) Lookup() (string, bool) {
+	value, err := f.Fetch(context.Background())
+	return value, err == nil
+}
+
+// Fetch retrieves the secret value from AWS Secrets Manager, as Lookup does,
+// within the context, and returns the error when retrieval fails.
+func (f *ValueSource) Fetch(ctx context.Context) (string, error) {
 	if f == nil {
-		return "", false
+		return "", errors.New("awssm: nil value source")
 	}
-	ctx := context.Background()
 
 	cfg, err := config.LoadDefaultConfig(ctx, f.Options...)
 	if err != nil {
-		return "", false
+		return "", fmt.Errorf("awssm: load config: %w", err)
 	}
 
 	output, err := awssecretsmanager.NewFromConfig(cfg).GetSecretValue(ctx, &awssecretsmanager.GetSecretValueInput{
 		SecretId: aws.String(f.SecretId),
 	})
 	if err != nil {
-		return "", false
+		return "", fmt.Errorf("awssm: get %q: %w", f.SecretId, err)
 	}
 
 	if output.SecretString != nil {
-		return aws.ToString(output.SecretString), true
+		return aws.ToString(output.SecretString), nil
 	} else if output.SecretBinary != nil {
-		return string(output.SecretBinary), true
+		return string(output.SecretBinary), nil
 	}
 
-	return "", false
+	return "", fmt.Errorf("awssm: get %q: no value", f.SecretId)
 }
 
 // String returns a string representation of the ValueSource.
